@@ -26,12 +26,44 @@ test("every highlight has a unique id and the landing page fields", () => {
 });
 
 test("GET /api/highlights returns all highlights with CORS", () => withServer(async (base) => {
-    const response = await fetch(`${base}/api/highlights`);
+    const response = await fetch(`${base}/api/highlights`, { headers: { Origin: "http://localhost:8000" } });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("access-control-allow-origin"), "*");
     const body = await response.json();
     assert.equal(body.count, 6);
     assert.equal(body.highlights.length, 6);
+}));
+
+test("GET /api/highlights filters by topic name regardless of case", () => withServer(async (base) => {
+    const { event, highlights } = loadHighlights();
+    const expected = highlights.filter(({ topic }) => topic === "Agentic software development");
+    for (const topic of ["Agentic software development", "aGeNtIc SoFtWaRe DeVeLoPmEnT"]) {
+        const response = await fetch(`${base}/api/highlights?topic=${encodeURIComponent(topic)}`);
+        assert.equal(response.status, 200);
+        assert.deepEqual(await response.json(), { event, count: 2, highlights: expected });
+    }
+}));
+
+test("GET /api/highlights returns no matches for unknown, slug, or empty topics", () => withServer(async (base) => {
+    const { event } = loadHighlights();
+    for (const topic of ["unknown", "agentic-software-development", ""]) {
+        const response = await fetch(`${base}/api/highlights?topic=${topic}`);
+        assert.equal(response.status, 200);
+        assert.deepEqual(await response.json(), { event, count: 0, highlights: [] });
+    }
+}));
+
+test("GET /api/topics returns topic names, slugs, and counts in first-appearance order", () => withServer(async (base) => {
+    const response = await fetch(`${base}/api/topics`, { headers: { Origin: "http://localhost:8000" } });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("access-control-allow-origin"), "*");
+    assert.deepEqual(await response.json(), {
+        topics: [
+            { name: "The modern GitHub experience", slug: "the-modern-github-experience", count: 3 },
+            { name: "Open source maintainers", slug: "open-source-maintainers", count: 1 },
+            { name: "Agentic software development", slug: "agentic-software-development", count: 2 },
+        ],
+    });
 }));
 
 test("GET /api/highlights/:id returns one highlight or 404", () => withServer(async (base) => {
